@@ -153,14 +153,7 @@ def logout_user(db: Session, raw_refresh_token: str) -> None:
     Revoke the refresh token identified by the raw cookie value.
 
     Best-effort: if the token does not exist or is already revoked,
-    the call returns silently without raising an error. This ensures
-    that logout is always a safe, idempotent operation from the
-    caller's perspective.
-
-    Steps:
-      1. Hash the raw token with SHA-256 (NFR-04 — raw tokens never stored).
-      2. Look up the token row by its hash.
-      3. If found and not yet revoked, set revoked_at = now() and commit.
+    the call returns silently without raising an error.
     """
     token_hash = sha256_hash(raw_refresh_token)
     repo = RefreshTokenRepository(db)
@@ -179,10 +172,6 @@ def forgot_password(db: Session, email: str) -> None:
     """
     Always returns without error regardless of whether the email exists.
     If it does exist, issue a reset token and email the link.
-
-    NFR-03: enumeration-safe — no distinction between known/unknown emails.
-    BR-10: token valid for RESET_TOKEN_TTL_MINUTES, single-use.
-    NFR-04: only the SHA-256 hash of the raw token is stored.
     """
     errors = validate_forgot_password(email)
     if errors:
@@ -219,15 +208,6 @@ def reset_password(
 ) -> None:
     """
     Validate the password fields, verify the token, update the password.
-
-    Per \u00a75 validation order:
-      1. Password policy runs first (VALIDATION_ERROR on failure).
-      2. Token verification runs second (INVALID_TOKEN on failure).
-
-    On success:
-      - Password is updated with a fresh bcrypt hash.
-      - Token is marked as used (single-use enforcement, BR-10).
-      - All active refresh tokens for the user are revoked (force re-login).
     """
     errors = validate_reset_password(password, confirm_password)
     if errors:

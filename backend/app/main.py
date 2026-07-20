@@ -29,7 +29,7 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------------------------
-# Global exception handler → ErrorResponse envelope
+# Global exception handler -> ErrorResponse envelope
 # ---------------------------------------------------------------------------
 
 

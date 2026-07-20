@@ -9,10 +9,9 @@ interface RequireGuestProps {
 /**
  * RequireGuest — redirects authenticated users away from guest-only routes.
  *
- * The /reset-password route is guest-only but should NOT redirect to /profile
- * when accessed by an unauthenticated user (the token in the URL is the
- * authentication mechanism for this one-time action). It only redirects
- * authenticated users to /profile, consistent with FR-11.
+ * - While auth state is loading, renders nothing (avoids flash redirect).
+ * - When authenticated, redirects to /profile (FR-11).
+ * - When unauthenticated, renders the guest child.
  */
 const RequireGuest: React.FC<RequireGuestProps> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
