@@ -31,12 +31,15 @@ def issue_token_pair(db: Session, user: User, remember_me: bool = False) -> Toke
     expires_at = datetime.now(tz=timezone.utc) + _refresh_ttl(remember_me)
 
     repo = RefreshTokenRepository(db)
-    repo.create(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
+    repo.create(
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+        remember_me=remember_me,
+    )
 
     db.commit()
 
-    # Write the raw refresh token into a cookie via the router
-    # (the raw value is returned inside the TokenPair for the router to set)
     user_resp = UserResponse.model_validate({
         "id": str(user.id),
         "full_name": user.full_name,
@@ -52,13 +55,26 @@ def issue_token_pair(db: Session, user: User, remember_me: bool = False) -> Toke
 def rotate_refresh_token(
     db: Session, old_token: RefreshToken, remember_me: bool = False
 ) -> tuple[str, str, datetime]:
-    """Revoke *old_token* and issue a new raw refresh token. Returns (new_raw, new_hash, expires_at)."""
+    """Revoke *old_token* and issue a new raw refresh token.
+
+    Inherits the remember_me flag from the old token so that session lifetime
+    is preserved across rotations.
+    Returns (new_raw, new_hash, expires_at).
+    """
+    # Inherit remember_me from the existing token so the TTL is preserved
+    effective_remember_me = old_token.remember_me or remember_me
+
     repo = RefreshTokenRepository(db)
     repo.revoke(old_token)
 
     raw = generate_opaque_token()
     h = sha256_hash(raw)
-    expires_at = datetime.now(tz=timezone.utc) + _refresh_ttl(remember_me)
-    repo.create(user_id=old_token.user_id, token_hash=h, expires_at=expires_at)
+    expires_at = datetime.now(tz=timezone.utc) + _refresh_ttl(effective_remember_me)
+    repo.create(
+        user_id=old_token.user_id,
+        token_hash=h,
+        expires_at=expires_at,
+        remember_me=effective_remember_me,
+    )
     db.commit()
     return raw, h, expires_at

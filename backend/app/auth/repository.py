@@ -43,11 +43,18 @@ class RefreshTokenRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
 
-    def create(self, user_id: uuid.UUID, token_hash: str, expires_at: datetime) -> RefreshToken:
+    def create(
+        self,
+        user_id: uuid.UUID,
+        token_hash: str,
+        expires_at: datetime,
+        remember_me: bool = False,
+    ) -> RefreshToken:
         rt = RefreshToken(
             user_id=user_id,
             token_hash=token_hash,
             expires_at=expires_at,
+            remember_me=remember_me,
         )
         self._db.add(rt)
         self._db.flush()

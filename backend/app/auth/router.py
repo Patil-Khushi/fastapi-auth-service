@@ -18,6 +18,9 @@ from app.core.dependencies import get_current_user
 from app.core.rate_limit import check_forgot_password_rate_limit, check_login_rate_limit
 from app.db.database import get_db
 from app.models.user import User
+from app.config.settings import get_settings
+from app.core.security import sha256_hash
+from app.auth.repository import RefreshTokenRepository
 
 ROUTER_PREFIX = "/auth"
 
@@ -25,6 +28,8 @@ router = APIRouter(prefix=ROUTER_PREFIX, tags=["auth"])
 
 _REFRESH_COOKIE = "refresh_token"
 _COOKIE_SAMESITE = "lax"
+
+_settings = get_settings()
 
 
 def _set_refresh_cookie(response: Response, raw_token: str, max_age: int) -> None:
@@ -41,6 +46,16 @@ def _set_refresh_cookie(response: Response, raw_token: str, max_age: int) -> Non
 
 def _clear_refresh_cookie(response: Response) -> None:
     response.delete_cookie(key=_REFRESH_COOKIE, path="/")
+
+
+def _remember_me_max_age(remember_me: bool) -> int:
+    """Return cookie max_age in seconds based on the remember_me flag."""
+    days = (
+        _settings.refresh_token_ttl_days_extended
+        if remember_me
+        else _settings.refresh_token_ttl_days
+    )
+    return days * 24 * 3600
 
 
 # ---------------------------------------------------------------------------
@@ -67,7 +82,8 @@ def register(
         confirm_password=body.confirm_password,
         accept_terms=body.accept_terms,
     )
-    _set_refresh_cookie(response, raw_refresh, max_age=7 * 24 * 3600)
+    # Registration always uses the default (non-extended) TTL
+    _set_refresh_cookie(response, raw_refresh, max_age=_remember_me_max_age(False))
     return pair
 
 
@@ -97,10 +113,12 @@ def login(
         password=body.password,
         remember_me=body.remember_me,
     )
-    max_age = (
-        30 * 24 * 3600 if body.remember_me else 7 * 24 * 3600
+    # Set cookie lifetime based on remember_me: extended when True, normal when False
+    _set_refresh_cookie(
+        response,
+        raw_refresh,
+        max_age=_remember_me_max_age(body.remember_me),
     )
-    _set_refresh_cookie(response, raw_refresh, max_age=max_age)
     return pair
 
 
@@ -124,7 +142,19 @@ def refresh(
         raise InvalidTokenError("Your session has expired. Please sign in again.")
 
     new_access, new_raw, _user_id, new_expires = service.refresh_access_token(db, raw)
-    _set_refresh_cookie(response, new_raw, max_age=7 * 24 * 3600)
+
+    # Look up the newly created token to determine the effective remember_me flag
+    # so the cookie lifetime is correctly preserved across rotations.
+    new_hash = sha256_hash(new_raw)
+    rt_repo = RefreshTokenRepository(db)
+    new_token = rt_repo.get_by_hash(new_hash)
+    effective_remember_me = new_token.remember_me if new_token else False
+
+    _set_refresh_cookie(
+        response,
+        new_raw,
+        max_age=_remember_me_max_age(effective_remember_me),
+    )
     return {"access_token": new_access, "token_type": "bearer"}
 
 

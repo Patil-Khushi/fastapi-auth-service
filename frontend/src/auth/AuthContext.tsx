@@ -20,7 +20,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Attempt silent refresh on mount to restore session
+  // Attempt silent refresh on mount to restore session.
+  // The backend refresh endpoint reads the httpOnly cookie (which carries the
+  // remember_me-aware lifetime set at login/rotation), so no extra flag is
+  // needed here — the cookie presence is sufficient.
   useEffect(() => {
     let cancelled = false;
     authApi
@@ -49,6 +52,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  // login — passes rememberMe through to the API so the backend can apply
+  // the extended refresh-token TTL and set the correct cookie max_age.
   const login = useCallback(async (data: LoginRequest) => {
     const { tokens, user: loggedInUser } = await authApi.login(data);
     storeAccessToken(tokens.accessToken);

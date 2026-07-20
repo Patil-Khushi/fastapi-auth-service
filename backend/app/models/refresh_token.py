@@ -17,9 +17,11 @@ class RefreshToken(Base):
     id           UUID v4 primary key
     user_id      FK -> users.id ON DELETE CASCADE
     token_hash   VARCHAR(64) — SHA-256 hex of the opaque refresh token
-    expires_at   TIMESTAMPTZ — TTL determined by remember_me flag
+    expires_at   TIMESTAMPTZ — TTL determined by remember_me flag:
+                   remember_me=False -> REFRESH_TOKEN_TTL_DAYS
+                   remember_me=True  -> REFRESH_TOKEN_TTL_DAYS_EXTENDED
     revoked_at   TIMESTAMPTZ — NULL while active; set on logout/rotation
-    remember_me  BOOLEAN DEFAULT false
+    remember_me  BOOLEAN DEFAULT false — drives extended session lifetime
     created_at   TIMESTAMPTZ DEFAULT now()
     """
 
@@ -56,6 +58,7 @@ class RefreshToken(Base):
         nullable=False,
         default=False,
         server_default="false",
+        comment="When True the token was issued with extended TTL (login.remember_me=true)",
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -72,5 +75,5 @@ class RefreshToken(Base):
     def __repr__(self) -> str:  # pragma: no cover
         return (
             f"<RefreshToken id={self.id} user_id={self.user_id} "
-            f"revoked={self.revoked_at is not None}>"
+            f"remember_me={self.remember_me} revoked={self.revoked_at is not None}>"
         )

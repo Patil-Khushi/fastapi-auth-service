@@ -33,6 +33,7 @@ const LoginPage: React.FC = () => {
     handleBlur,
     handleSubmit,
   } = useAuthForm<LoginFormValues>({
+    // rememberMe defaults to false (AC2: unchecked by default)
     initialValues: { email: '', password: '', rememberMe: false },
     validate: validateLoginFields,
     onSubmit: async (vals) => {
@@ -40,12 +41,12 @@ const LoginPage: React.FC = () => {
         await login({
           email: vals.email,
           password: vals.password,
-          rememberMe: vals.rememberMe,
+          // Pass rememberMe through so the backend can set extended TTL (AC3)
+          rememberMe: vals.rememberMe as boolean,
         });
         navigate(next, { replace: true });
       } catch (err: unknown) {
         if (err instanceof ApiClientError) {
-          // Enumeration-safe: surface the server message verbatim
           throw new Error(err.message);
         }
         throw err;
@@ -98,10 +99,11 @@ const LoginPage: React.FC = () => {
             onBlur={() => handleBlur('password')}
           />
 
+          {/* Remember me row with forgot-password link (AC1) */}
           <div className="auth-row-between">
             <Checkbox
               id="login-rememberMe"
-              checked={values.rememberMe}
+              checked={values.rememberMe as boolean}
               disabled={isSubmitting}
               onChange={(checked) => handleChange('rememberMe', checked)}
             >

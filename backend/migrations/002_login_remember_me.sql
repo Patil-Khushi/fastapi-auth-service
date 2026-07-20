@@ -26,4 +26,8 @@ CREATE INDEX IF NOT EXISTS idx_refresh_tokens_active
     ON refresh_tokens (user_id, revoked_at)
     WHERE revoked_at IS NULL;
 
+-- Ensure hash index exists (idempotent).
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_hash
+    ON refresh_tokens (token_hash);
+
 COMMIT;

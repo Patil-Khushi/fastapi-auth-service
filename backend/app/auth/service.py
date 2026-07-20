@@ -64,6 +64,7 @@ def register_user(
     pw_hash = hash_password(password)
     user = user_repo.create(full_name=full_name, email=email, password_hash=pw_hash)
 
+    # Registration never uses remember_me (extended TTL)
     pair = issue_token_pair(db, user, remember_me=False)
     raw_refresh: str = pair.__dict__.pop("_raw_refresh")
     return pair, raw_refresh
@@ -83,7 +84,10 @@ def authenticate_user(
     """
     Validate fields, verify credentials, issue token pair.
     Returns (TokenPair, raw_refresh_token).
+
     Enumeration-safe: same error regardless of whether email exists.
+    When remember_me=True the refresh token is issued with an extended TTL
+    (REFRESH_TOKEN_TTL_DAYS_EXTENDED days instead of REFRESH_TOKEN_TTL_DAYS).
     """
     errors = validate_login(email, password)
     if errors:
@@ -110,6 +114,8 @@ def refresh_access_token(
 ) -> tuple[str, str, str, datetime]:
     """
     Rotate the refresh token.
+    The remember_me flag is inherited from the old token so session lifetime
+    is preserved across rotations.
     Returns (new_access_token, new_raw_refresh, user_id, new_expires_at).
     """
     token_hash = sha256_hash(raw_refresh_token)
@@ -122,7 +128,10 @@ def refresh_access_token(
     if stored.expires_at.replace(tzinfo=timezone.utc) < datetime.now(tz=timezone.utc):
         raise InvalidTokenError("Your session has expired. Please sign in again.")
 
-    new_raw, _new_hash, new_expires = rotate_refresh_token(db, stored)
+    # Inherit the remember_me flag so rotating does not shorten the session
+    new_raw, _new_hash, new_expires = rotate_refresh_token(
+        db, stored, remember_me=stored.remember_me
+    )
 
     user_repo = UserRepository(db)
     user = user_repo.get_by_id(stored.user_id)
