@@ -15,7 +15,7 @@ class RefreshToken(Base):
     Columns
     -------
     id           UUID v4 primary key
-    user_id      FK → users.id ON DELETE CASCADE
+    user_id      FK -> users.id ON DELETE CASCADE
     token_hash   VARCHAR(64) — SHA-256 hex of the opaque refresh token
     expires_at   TIMESTAMPTZ — TTL determined by remember_me flag
     revoked_at   TIMESTAMPTZ — NULL while active; set on logout/rotation

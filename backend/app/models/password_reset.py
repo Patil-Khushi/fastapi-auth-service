@@ -15,7 +15,7 @@ class PasswordReset(Base):
     Columns
     -------
     id          UUID v4 primary key
-    user_id     FK → users.id ON DELETE CASCADE
+    user_id     FK -> users.id ON DELETE CASCADE
     token_hash  VARCHAR(64) — SHA-256 hex of the emailed token
     expires_at  TIMESTAMPTZ — now() + RESET_TOKEN_TTL_MINUTES at issue time
     used_at     TIMESTAMPTZ — NULL until consumed (single-use)

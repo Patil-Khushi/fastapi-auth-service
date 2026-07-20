@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS users (
         CHECK (char_length(btrim(full_name)) BETWEEN 1 AND 120)
 );
 
+CREATE INDEX IF NOT EXISTS users_email_idx ON users (email);
+
 -- ----------------------------------------------------------------------------
 -- password_resets
 -- ----------------------------------------------------------------------------
@@ -51,15 +53,13 @@ CREATE TABLE IF NOT EXISTS password_resets (
 
 CREATE INDEX IF NOT EXISTS idx_password_resets_user
     ON password_resets (user_id);
-
 CREATE INDEX IF NOT EXISTS idx_password_resets_expires
     ON password_resets (expires_at);
-
 CREATE INDEX IF NOT EXISTS idx_password_resets_hash
     ON password_resets (token_hash);
 
 -- ----------------------------------------------------------------------------
--- refresh_tokens
+-- refresh_tokens  — remember_me column supports US-02 "Remember me" checkbox
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS refresh_tokens (
     id          UUID        NOT NULL DEFAULT gen_random_uuid(),
@@ -80,10 +80,8 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user
     ON refresh_tokens (user_id);
-
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_hash
     ON refresh_tokens (token_hash);
-
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_active
     ON refresh_tokens (user_id, revoked_at)
     WHERE revoked_at IS NULL;
@@ -112,6 +110,7 @@ END $$;
 
 -- ----------------------------------------------------------------------------
 -- Seed data — fixed-UUID test user (password = "Password1")
+-- Bcrypt hash satisfies policy: >=8 chars, upper, lower, number.
 -- ----------------------------------------------------------------------------
 INSERT INTO users (id, full_name, email, password_hash, is_active, created_at, updated_at)
 VALUES (

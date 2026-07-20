@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../auth/AuthContext';
 import { ApiClientError } from '../../../api/client';
@@ -45,6 +45,7 @@ const LoginPage: React.FC = () => {
         navigate(next, { replace: true });
       } catch (err: unknown) {
         if (err instanceof ApiClientError) {
+          // Enumeration-safe: surface the server message verbatim
           throw new Error(err.message);
         }
         throw err;
@@ -79,6 +80,7 @@ const LoginPage: React.FC = () => {
             hasError={Boolean(errors.email)}
             errorMessage={errors.email}
             autoComplete="email"
+            disabled={isSubmitting}
             onChange={(val) => handleChange('email', val)}
             onBlur={() => handleBlur('email')}
           />
@@ -91,6 +93,7 @@ const LoginPage: React.FC = () => {
             hasError={Boolean(errors.password)}
             errorMessage={errors.password}
             autoComplete="current-password"
+            disabled={isSubmitting}
             onChange={(val) => handleChange('password', val)}
             onBlur={() => handleBlur('password')}
           />
@@ -99,6 +102,7 @@ const LoginPage: React.FC = () => {
             <Checkbox
               id="login-rememberMe"
               checked={values.rememberMe}
+              disabled={isSubmitting}
               onChange={(checked) => handleChange('rememberMe', checked)}
             >
               Remember me
