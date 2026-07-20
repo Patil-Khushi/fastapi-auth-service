@@ -88,7 +88,7 @@ export async function me(): Promise<User> {
  *
  * Always returns 202 with a generic acknowledgement message.
  * The frontend shows the same success state regardless of whether
- * the email is registered (enumeration-safe, NFR-03).
+ * the email is registered (NFR-03 enumeration safety).
  */
 export async function forgotPassword(
   data: ForgotPasswordRequest,
@@ -98,6 +98,18 @@ export async function forgotPassword(
   });
 }
 
+/**
+ * resetPassword — POST /auth/reset-password
+ *
+ * Sends the raw token from the URL query parameter along with the new
+ * password and its confirmation. The backend verifies the token (by
+ * hashing it and looking up the hash), enforces single-use (BR-10), and
+ * updates the password on success.
+ *
+ * Error codes:
+ *   VALIDATION_ERROR — password policy / mismatch (400)
+ *   INVALID_TOKEN    — token absent / expired / already used (400)
+ */
 export async function resetPassword(
   data: ResetPasswordRequest,
 ): Promise<MessageResponse> {

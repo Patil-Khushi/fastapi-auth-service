@@ -250,8 +250,12 @@ def reset_password(
     """
     Consume a single-use reset token and update the user's password.
 
-    Returns 400 INVALID_TOKEN when the token is absent, expired, or already used.
-    Returns 400 VALIDATION_ERROR when the new password fails policy checks.
+    Validation order (\u00a75):
+      1. Password policy validated first \u2014 returns 400 VALIDATION_ERROR.
+      2. Token verified second \u2014 returns 400 INVALID_TOKEN if
+         absent / expired / already used.
+
+    On success returns 200 with the verbatim success message.
     """
     service.reset_password(
         db=db,

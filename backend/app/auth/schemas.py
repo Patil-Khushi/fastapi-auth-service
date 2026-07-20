@@ -78,6 +78,15 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
+    """Request body for POST /auth/reset-password.
+
+    Fields
+    ------
+    token           The raw (unhashed) reset token from the email link query string.
+    password        The new password — must satisfy policy P1–P4.
+    confirm_password Must equal password (BR-07).
+    """
+
     token: str
     password: str
     confirm_password: str

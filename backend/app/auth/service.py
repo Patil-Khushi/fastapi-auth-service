@@ -36,6 +36,13 @@ from app.models.user import User
 _settings = get_settings()
 
 
+def _utc(dt: datetime) -> datetime:
+    """Ensure a datetime is timezone-aware (UTC). Handles naive datetimes from SQLite."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 # ---------------------------------------------------------------------------
 # Register
 # ---------------------------------------------------------------------------
@@ -120,7 +127,7 @@ def refresh_access_token(
     if stored is None or stored.revoked_at is not None:
         raise InvalidTokenError("Your session has expired. Please sign in again.")
 
-    if stored.expires_at.replace(tzinfo=timezone.utc) < datetime.now(tz=timezone.utc):
+    if _utc(stored.expires_at) < datetime.now(tz=timezone.utc):
         raise InvalidTokenError("Your session has expired. Please sign in again.")
 
     new_raw, _new_hash, new_expires = rotate_refresh_token(
@@ -194,32 +201,50 @@ def forgot_password(db: Session, email: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def reset_password(db: Session, raw_token: str, password: str, confirm_password: str) -> None:
+def reset_password(
+    db: Session,
+    raw_token: str,
+    password: str,
+    confirm_password: str,
+) -> None:
     """
     Validate the password fields, verify the token, update the password.
 
-    Validation runs before token verification so that weak-password errors
-    are returned even when the token itself would be invalid (§5 order).
+    Per \u00a75 validation order:
+      1. Password policy runs first (VALIDATION_ERROR on failure).
+      2. Token verification runs second (INVALID_TOKEN on failure).
+
+    On success:
+      - Password is updated with a fresh bcrypt hash.
+      - Token is marked as used (single-use enforcement, BR-10).
+      - All active refresh tokens for the user are revoked (force re-login).
     """
+    # Step 1: validate password fields (policy + match)
     errors = validate_reset_password(password, confirm_password)
     if errors:
         raise ValidationAppError(errors)
 
+    # Step 2: look up the token by its SHA-256 hash (NFR-04)
     token_hash = sha256_hash(raw_token)
     pr_repo = PasswordResetRepository(db)
     reset = pr_repo.get_by_hash(token_hash)
 
+    # Token does not exist or has already been used
     if reset is None or reset.used_at is not None:
         raise InvalidTokenError()
 
-    if reset.expires_at.replace(tzinfo=timezone.utc) < datetime.now(tz=timezone.utc):
+    # Token has expired (BR-10: 30-minute window)
+    if _utc(reset.expires_at) < datetime.now(tz=timezone.utc):
         raise InvalidTokenError()
 
+    # Step 3: update the password
     user_repo = UserRepository(db)
     user_repo.update_password(reset.user_id, hash_password(password))
+
+    # Step 4: mark the token as consumed (single-use)
     pr_repo.mark_used(reset)
 
-    # Revoke all active refresh tokens for this user (security: force re-login)
+    # Step 5: revoke all active refresh tokens for this user (security: force re-login)
     rt_repo = RefreshTokenRepository(db)
     rt_repo.revoke_all_for_user(reset.user_id)
 

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import UUID
@@ -69,7 +69,7 @@ class PasswordReset(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        server_default=func.now(),
+        default=lambda: datetime.now(tz=timezone.utc),
     )
 
     # Relationship — back-populates User.password_resets
@@ -85,7 +85,6 @@ class PasswordReset(Base):
     @property
     def is_expired(self) -> bool:
         """True when the token has passed its expiry timestamp."""
-        from datetime import timezone
         now = datetime.now(tz=timezone.utc)
         expires = (
             self.expires_at

@@ -40,20 +40,37 @@ const ResetPasswordPage: React.FC = () => {
           confirmPassword: vals.confirmPassword,
         });
       } catch (err: unknown) {
-        if (err instanceof ApiClientError && err.code === 'INVALID_TOKEN') {
-          throw new Error('This reset link is invalid or has expired.');
+        if (err instanceof ApiClientError) {
+          if (err.code === 'INVALID_TOKEN') {
+            throw new Error('This reset link is invalid or has expired.');
+          }
+          if (
+            err.code === 'VALIDATION_ERROR' &&
+            err.details &&
+            err.details.length > 0
+          ) {
+            throw new Error(err.details[0].message);
+          }
+          throw new Error(err.message);
         }
         throw err;
       }
     },
   });
 
-  // No token at all — show invalid state immediately
+  // No token in the URL — show invalid state immediately without making an API call
   if (!token) {
     return (
       <div className="auth-page">
         <Branding />
-        <AuthCard title="Link expired">
+        <AuthCard
+          title="Link expired"
+          footer={
+            <Link className="auth-link" to="/forgot-password">
+              Request a new link
+            </Link>
+          }
+        >
           <AlertBanner
             variant="error"
             message="This reset link is invalid or has expired."
@@ -66,11 +83,19 @@ const ResetPasswordPage: React.FC = () => {
     );
   }
 
+  // Success state — password updated
   if (status === 'success') {
     return (
       <div className="auth-page">
         <Branding />
-        <AuthCard title="All set">
+        <AuthCard
+          title="All set"
+          footer={
+            <Link className="auth-link" to="/login">
+              Back to sign in
+            </Link>
+          }
+        >
           <AlertBanner
             variant="success"
             message="Your password has been updated. You can now sign in."
@@ -83,10 +108,19 @@ const ResetPasswordPage: React.FC = () => {
     );
   }
 
+  // Default — show the reset form
   return (
     <div className="auth-page">
       <Branding />
-      <AuthCard title="Choose a new password" subtitle="Enter and confirm your new password.">
+      <AuthCard
+        title="Choose a new password"
+        subtitle="Enter and confirm your new password."
+        footer={
+          <Link className="auth-link" to="/login">
+            Back to sign in
+          </Link>
+        }
+      >
         <form onSubmit={handleSubmit} noValidate>
           {formError && <AlertBanner variant="error" message={formError} />}
 
@@ -98,6 +132,7 @@ const ResetPasswordPage: React.FC = () => {
             errorMessage={errors.password}
             autoComplete="new-password"
             noMargin
+            disabled={isSubmitting}
             onChange={(val) => handleChange('password', val)}
             onBlur={() => handleBlur('password')}
           />
@@ -112,6 +147,7 @@ const ResetPasswordPage: React.FC = () => {
             hasError={Boolean(errors.confirmPassword)}
             errorMessage={errors.confirmPassword}
             autoComplete="new-password"
+            disabled={isSubmitting}
             onChange={(val) => handleChange('confirmPassword', val)}
             onBlur={() => handleBlur('confirmPassword')}
           />
@@ -119,7 +155,7 @@ const ResetPasswordPage: React.FC = () => {
           <SubmitButton
             isSubmitting={isSubmitting}
             label="Update password"
-            loadingLabel="Updating…"
+            loadingLabel="Updating\u2026"
           />
         </form>
       </AuthCard>

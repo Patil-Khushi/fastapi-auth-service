@@ -115,12 +115,25 @@ def validate_reset_password(
     password: str,
     confirm_password: str,
 ) -> list[dict[str, Any]]:
+    """
+    Validate the new password and its confirmation.
+
+    Rule order (per §1 and §2.4):
+      P1: length >= 8
+      P2: uppercase letter
+      P3: lowercase letter
+      P4: number
+      P5: special character (OFF — not enforced)
+      confirmPassword: required, then must equal password
+    """
     errors: list[dict[str, Any]] = []
 
+    # Password policy (P1–P4)
     pw_error = validate_password(password)
     if pw_error:
         errors.append({"field": "password", "message": pw_error})
 
+    # confirmPassword
     if not confirm_password:
         errors.append({"field": "confirmPassword", "message": "Please confirm your password."})
     elif confirm_password != password:
