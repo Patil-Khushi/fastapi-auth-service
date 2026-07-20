@@ -149,11 +149,23 @@ def refresh_access_token(
 
 
 def logout_user(db: Session, raw_refresh_token: str) -> None:
-    """Revoke the refresh token. Best-effort (no error if already gone)."""
+    """
+    Revoke the refresh token identified by the raw cookie value.
+
+    Best-effort: if the token does not exist or is already revoked,
+    the call returns silently without raising an error. This ensures
+    that logout is always a safe, idempotent operation from the
+    caller's perspective.
+
+    Steps:
+      1. Hash the raw token with SHA-256 (NFR-04 — raw tokens never stored).
+      2. Look up the token row by its hash.
+      3. If found and not yet revoked, set revoked_at = now() and commit.
+    """
     token_hash = sha256_hash(raw_refresh_token)
     repo = RefreshTokenRepository(db)
     stored = repo.get_by_hash(token_hash)
-    if stored and stored.revoked_at is None:
+    if stored is not None and stored.revoked_at is None:
         repo.revoke(stored)
         db.commit()
 
@@ -179,7 +191,6 @@ def forgot_password(db: Session, email: str) -> None:
     user_repo = UserRepository(db)
     user = user_repo.get_by_email(email)
     if user is None:
-        # Enumeration-safe: silently succeed for unknown emails
         return
 
     raw_token = generate_opaque_token()
@@ -192,7 +203,6 @@ def forgot_password(db: Session, email: str) -> None:
     pr_repo.create(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
     db.commit()
 
-    # Send the email (falls back to logging when SMTP is not configured)
     send_reset_email(user.email, raw_token)
 
 
@@ -219,32 +229,25 @@ def reset_password(
       - Token is marked as used (single-use enforcement, BR-10).
       - All active refresh tokens for the user are revoked (force re-login).
     """
-    # Step 1: validate password fields (policy + match)
     errors = validate_reset_password(password, confirm_password)
     if errors:
         raise ValidationAppError(errors)
 
-    # Step 2: look up the token by its SHA-256 hash (NFR-04)
     token_hash = sha256_hash(raw_token)
     pr_repo = PasswordResetRepository(db)
     reset = pr_repo.get_by_hash(token_hash)
 
-    # Token does not exist or has already been used
     if reset is None or reset.used_at is not None:
         raise InvalidTokenError()
 
-    # Token has expired (BR-10: 30-minute window)
     if _utc(reset.expires_at) < datetime.now(tz=timezone.utc):
         raise InvalidTokenError()
 
-    # Step 3: update the password
     user_repo = UserRepository(db)
     user_repo.update_password(reset.user_id, hash_password(password))
 
-    # Step 4: mark the token as consumed (single-use)
     pr_repo.mark_used(reset)
 
-    # Step 5: revoke all active refresh tokens for this user (security: force re-login)
     rt_repo = RefreshTokenRepository(db)
     rt_repo.revoke_all_for_user(reset.user_id)
 

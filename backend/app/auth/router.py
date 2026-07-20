@@ -169,6 +169,16 @@ def logout(
     response: Response,
     db: Session = Depends(get_db),
 ) -> None:
+    """
+    Revoke the refresh token stored in the httpOnly cookie and clear the cookie.
+
+    This is a best-effort operation:
+    - If no cookie is present the endpoint still returns 204 (idempotent).
+    - If the token is already revoked it is silently ignored.
+
+    The frontend is responsible for clearing the in-memory access token and
+    redirecting to /login after receiving the 204 response.
+    """
     raw = request.cookies.get(_REFRESH_COOKIE)
     if raw:
         service.logout_user(db, raw)
@@ -222,11 +232,8 @@ def forgot_password(
     client_ip = request.client.host if request.client else "unknown"
     check_forgot_password_rate_limit(client_ip)
 
-    # Service handles validation, token creation, DB write, and email dispatch.
-    # For unknown emails it returns silently (no error raised).
     service.forgot_password(db, body.email)
 
-    # Always return the same generic acknowledgement (NFR-03).
     return MessageResponse(
         message="If an account exists for that email, a reset link is on its way."
     )
