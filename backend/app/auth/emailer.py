@@ -35,6 +35,7 @@ def send_reset_email(to_email: str, raw_token: str) -> None:
 <p>If you did not request this, please ignore this email.</p>
 </body></html>"""
 
+    # When SMTP host is localhost or empty, just log the link (dev mode)
     if not _settings.smtp_host or _settings.smtp_host == "localhost":
         log.warning(
             "SMTP not configured — password reset link (dev only): %s", reset_url

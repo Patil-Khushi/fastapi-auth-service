@@ -15,12 +15,24 @@ class User(Base):
     Columns
     -------
     id            UUID v4 primary key
-    full_name     VARCHAR(120) — 1-120 chars (stripped)
-    email         CITEXT unique — lower-cased by the repository layer
-    password_hash VARCHAR(255) — bcrypt hash; plaintext never stored
+    full_name     VARCHAR(120) — 1-120 chars (stripped); BR-08
+    email         CITEXT unique — lower-cased by the repository layer; BR-01
+    password_hash VARCHAR(255) — bcrypt hash; plaintext never stored; NFR-04
     is_active     BOOLEAN DEFAULT true
     created_at    TIMESTAMPTZ DEFAULT now()
     updated_at    TIMESTAMPTZ DEFAULT now() — maintained by DB trigger
+
+    Constraints (mirrored from schema.sql)
+    ----------------------------------------
+    users_pkey             PRIMARY KEY (id)
+    users_email_unique     UNIQUE (email)         — BR-01
+    users_email_format     CHECK email regex       — BR-01
+    users_full_name_length CHECK 1-120 chars       — BR-08
+
+    Relationships
+    -------------
+    refresh_tokens  — User 1—* RefreshToken  (cascade delete)
+    password_resets — User 1—* PasswordReset (cascade delete)
     """
 
     __tablename__ = "users"
@@ -62,7 +74,10 @@ class User(Base):
         onupdate=func.now(),
     )
 
-    # Relationships (back-populated by child models)
+    # ------------------------------------------------------------------
+    # Relationships
+    # ------------------------------------------------------------------
+
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(  # noqa: F821
         "RefreshToken",
         back_populates="user",
@@ -74,7 +89,8 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
+        order_by="PasswordReset.created_at.desc()",
     )
 
     def __repr__(self) -> str:  # pragma: no cover
-        return f"<User id={self.id} email={self.email!r}>"
+        return f"<User id={self.id} email={self.email!r} active={self.is_active}>"

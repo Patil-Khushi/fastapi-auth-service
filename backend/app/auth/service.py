@@ -64,7 +64,6 @@ def register_user(
     pw_hash = hash_password(password)
     user = user_repo.create(full_name=full_name, email=email, password_hash=pw_hash)
 
-    # Registration never uses remember_me (extended TTL)
     pair = issue_token_pair(db, user, remember_me=False)
     raw_refresh: str = pair.__dict__.pop("_raw_refresh")
     return pair, raw_refresh
@@ -86,8 +85,6 @@ def authenticate_user(
     Returns (TokenPair, raw_refresh_token).
 
     Enumeration-safe: same error regardless of whether email exists.
-    When remember_me=True the refresh token is issued with an extended TTL
-    (REFRESH_TOKEN_TTL_DAYS_EXTENDED days instead of REFRESH_TOKEN_TTL_DAYS).
     """
     errors = validate_login(email, password)
     if errors:
@@ -114,8 +111,6 @@ def refresh_access_token(
 ) -> tuple[str, str, str, datetime]:
     """
     Rotate the refresh token.
-    The remember_me flag is inherited from the old token so session lifetime
-    is preserved across rotations.
     Returns (new_access_token, new_raw_refresh, user_id, new_expires_at).
     """
     token_hash = sha256_hash(raw_refresh_token)
@@ -128,7 +123,6 @@ def refresh_access_token(
     if stored.expires_at.replace(tzinfo=timezone.utc) < datetime.now(tz=timezone.utc):
         raise InvalidTokenError("Your session has expired. Please sign in again.")
 
-    # Inherit the remember_me flag so rotating does not shorten the session
     new_raw, _new_hash, new_expires = rotate_refresh_token(
         db, stored, remember_me=stored.remember_me
     )
@@ -165,7 +159,11 @@ def logout_user(db: Session, raw_refresh_token: str) -> None:
 def forgot_password(db: Session, email: str) -> None:
     """
     Always returns without error regardless of whether the email exists.
-    If it does, issue a reset token and email the link.
+    If it does exist, issue a reset token and email the link.
+
+    NFR-03: enumeration-safe — no distinction between known/unknown emails.
+    BR-10: token valid for RESET_TOKEN_TTL_MINUTES, single-use.
+    NFR-04: only the SHA-256 hash of the raw token is stored.
     """
     errors = validate_forgot_password(email)
     if errors:
@@ -174,7 +172,7 @@ def forgot_password(db: Session, email: str) -> None:
     user_repo = UserRepository(db)
     user = user_repo.get_by_email(email)
     if user is None:
-        # Enumeration-safe: silently succeed
+        # Enumeration-safe: silently succeed for unknown emails
         return
 
     raw_token = generate_opaque_token()
@@ -187,6 +185,7 @@ def forgot_password(db: Session, email: str) -> None:
     pr_repo.create(user_id=user.id, token_hash=token_hash, expires_at=expires_at)
     db.commit()
 
+    # Send the email (falls back to logging when SMTP is not configured)
     send_reset_email(user.email, raw_token)
 
 
@@ -196,6 +195,12 @@ def forgot_password(db: Session, email: str) -> None:
 
 
 def reset_password(db: Session, raw_token: str, password: str, confirm_password: str) -> None:
+    """
+    Validate the password fields, verify the token, update the password.
+
+    Validation runs before token verification so that weak-password errors
+    are returned even when the token itself would be invalid (§5 order).
+    """
     errors = validate_reset_password(password, confirm_password)
     if errors:
         raise ValidationAppError(errors)
@@ -214,7 +219,7 @@ def reset_password(db: Session, raw_token: str, password: str, confirm_password:
     user_repo.update_password(reset.user_id, hash_password(password))
     pr_repo.mark_used(reset)
 
-    # Revoke all refresh tokens for this user for security
+    # Revoke all active refresh tokens for this user (security: force re-login)
     rt_repo = RefreshTokenRepository(db)
     rt_repo.revoke_all_for_user(reset.user_id)
 

@@ -82,7 +82,6 @@ def register(
         confirm_password=body.confirm_password,
         accept_terms=body.accept_terms,
     )
-    # Registration always uses the default (non-extended) TTL
     _set_refresh_cookie(response, raw_refresh, max_age=_remember_me_max_age(False))
     return pair
 
@@ -113,7 +112,6 @@ def login(
         password=body.password,
         remember_me=body.remember_me,
     )
-    # Set cookie lifetime based on remember_me: extended when True, normal when False
     _set_refresh_cookie(
         response,
         raw_refresh,
@@ -143,8 +141,6 @@ def refresh(
 
     new_access, new_raw, _user_id, new_expires = service.refresh_access_token(db, raw)
 
-    # Look up the newly created token to determine the effective remember_me flag
-    # so the cookie lifetime is correctly preserved across rotations.
     new_hash = sha256_hash(new_raw)
     rt_repo = RefreshTokenRepository(db)
     new_token = rt_repo.get_by_hash(new_hash)
@@ -215,10 +211,22 @@ def forgot_password(
     request: Request,
     db: Session = Depends(get_db),
 ) -> MessageResponse:
+    """
+    Request a password-reset link.
+
+    Always responds with 202 and the same generic message regardless of
+    whether the supplied email is registered (NFR-03 enumeration safety).
+
+    Rate-limited per client IP (NFR-08).
+    """
     client_ip = request.client.host if request.client else "unknown"
     check_forgot_password_rate_limit(client_ip)
 
+    # Service handles validation, token creation, DB write, and email dispatch.
+    # For unknown emails it returns silently (no error raised).
     service.forgot_password(db, body.email)
+
+    # Always return the same generic acknowledgement (NFR-03).
     return MessageResponse(
         message="If an account exists for that email, a reset link is on its way."
     )
@@ -239,6 +247,12 @@ def reset_password(
     body: ResetPasswordRequest,
     db: Session = Depends(get_db),
 ) -> MessageResponse:
+    """
+    Consume a single-use reset token and update the user's password.
+
+    Returns 400 INVALID_TOKEN when the token is absent, expired, or already used.
+    Returns 400 VALIDATION_ERROR when the new password fails policy checks.
+    """
     service.reset_password(
         db=db,
         raw_token=body.token,

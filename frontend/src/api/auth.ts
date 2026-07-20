@@ -63,9 +63,6 @@ export async function register(
 export async function login(
   data: LoginRequest,
 ): Promise<{ tokens: AuthTokens; user: User }> {
-  // remember_me controls both the refresh-token TTL (backend) and the
-  // httpOnly cookie max_age (backend sets it). The frontend passes the
-  // flag through to the API so the backend can act on it.
   const wire = await apiClient.post<WireTokenPair>('/auth/login', {
     email: data.email,
     password: data.password,
@@ -86,6 +83,13 @@ export async function me(): Promise<User> {
   return mapUser(wire);
 }
 
+/**
+ * forgotPassword — POST /auth/forgot-password
+ *
+ * Always returns 202 with a generic acknowledgement message.
+ * The frontend shows the same success state regardless of whether
+ * the email is registered (enumeration-safe, NFR-03).
+ */
 export async function forgotPassword(
   data: ForgotPasswordRequest,
 ): Promise<MessageResponse> {
